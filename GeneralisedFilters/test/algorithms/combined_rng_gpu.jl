@@ -114,7 +114,7 @@
         chain_replay = copy(chain_rng)
         draw, state = AbstractMCMC.step(chain_rng, csmc_model, sampler)
         replay_draw, replay_state = AbstractMCMC.step(chain_replay, csmc_model, sampler)
-        trajectory(draw) = [Array(x) for x in draw.trajectory]
+        trajectory(draw) = [Array(x) for x in collect(draw.trajectory)]
         @test trajectory(draw) == trajectory(replay_draw)
         draw, state = AbstractMCMC.step(chain_rng, csmc_model, sampler, state)
         replay_draw, replay_state = AbstractMCMC.step(
