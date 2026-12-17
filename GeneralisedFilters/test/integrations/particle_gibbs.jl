@@ -69,7 +69,8 @@
     )
     @test chain isa AbstractMCMC.SamplingOutput
     @test size(chain.samples) == (20, 1)
-    @test keys(chain.samples[1, 1].params) == (Symbol("θ[1]"),)
+    @test keys(chain.samples[1, 1]) == (:params, :param_names, :stats)
+    @test chain.samples[1, 1].param_names == [Symbol("θ[1]")]
 
     # Custom parameter names
     chain_named = AbstractMCMC.sample(
@@ -84,17 +85,30 @@
         discard_initial=3,
         thinning=2,
     )
-    @test keys(chain_named.samples[1, 1].params) == (:b,)
+    @test chain_named.samples[1, 1].param_names == [:b]
     @test chain_named.iterations == 4:2:42
 
-    ts = [transition, transition2]
+    ts = [
+        GeneralisedFilters.ParticleGibbsTransition([1.0, 2.0], transition.stat),
+        GeneralisedFilters.ParticleGibbsTransition([3.0, 4.0], transition2.stat),
+    ]
     bundled = AbstractMCMC.bundle_samples(
-        ts, model, pg, state2, AbstractMCMC.SamplingOutput; param_names=[:b]
+        ts, model, pg, state2, AbstractMCMC.SamplingOutput; param_names=(:b, :a)
     )
-    @test [draw.params.b for draw in bundled.samples[:, 1]] == [only(t.θ) for t in ts]
+    @test all(draw.params === t.θ for (draw, t) in zip(bundled.samples, ts))
+    @test bundled.samples[1, 1].param_names isa Vector{Symbol}
+    @test bundled.samples[1, 1].param_names == [:b, :a]
+    @test bundled.samples[1, 1].param_names === bundled.samples[2, 1].param_names
     @test vec(getproperty.(bundled.samples, :stats)) == getproperty.(ts, :stat)
-    @test_throws ErrorException AbstractMCMC.bundle_samples(
+    matrix_names = AbstractMCMC.bundle_samples(
+        ts, model, pg, state2, AbstractMCMC.SamplingOutput; param_names=["b" "a"]
+    )
+    @test matrix_names.samples[1, 1].param_names == [:b, :a]
+    @test_throws ArgumentError("expected 2 parameter names, got 0") AbstractMCMC.bundle_samples(
         ts, model, pg, state2, AbstractMCMC.SamplingOutput; param_names=Symbol[]
+    )
+    @test_throws ArgumentError AbstractMCMC.bundle_samples(
+        [ts; transition], model, pg, state2, AbstractMCMC.SamplingOutput
     )
 end
 
@@ -225,7 +239,7 @@ end
         param_names=["b_z"],
     )
 
-    post_samples = [draw.params.b_z for draw in chain.samples[(N_adapts + 1):end, 1]]
+    post_samples = [draw.params[1] for draw in chain.samples[(N_adapts + 1):end, 1]]
 
     @test mean(post_samples) ≈ kf_mean[1] rtol = 1e-1
     @test std(post_samples) ≈ kf_std[1] rtol = 1e-1
@@ -304,7 +318,7 @@ end
     )
 
     # Compare posterior statistics (discard warmup)
-    post_samples = [draw.params.b for draw in chain.samples[(N_adapts + 1):end, 1]]
+    post_samples = [draw.params[1] for draw in chain.samples[(N_adapts + 1):end, 1]]
 
     @test mean(post_samples) ≈ kf_mean rtol = 0.1
     @test std(post_samples) ≈ kf_std rtol = 0.2

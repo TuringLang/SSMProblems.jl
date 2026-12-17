@@ -236,12 +236,15 @@ function AbstractMCMC.bundle_samples(
     kwargs...,
 ) where {C<:AbstractMCMC.SamplingOutput}
     names = if isnothing(param_names)
-        Tuple(Symbol("θ[$i]") for i in eachindex(first(ts).θ))
+        [Symbol("θ[$i]") for i in eachindex(first(ts).θ)]
     else
-        Tuple(Symbol.(param_names))
+        vec(Symbol[Symbol(n) for n in param_names])
     end
     draws = map(ts) do t
-        return (params=NamedTuple{names}(t.θ), stats=t.stat)
+        length(names) == length(t.θ) || throw(
+            ArgumentError("expected $(length(t.θ)) parameter names, got $(length(names))"),
+        )
+        return (params=t.θ, param_names=names, stats=t.stat)
     end
     return AbstractMCMC.bundle_samples(draws, model, sampler, state, C; kwargs...)
 end

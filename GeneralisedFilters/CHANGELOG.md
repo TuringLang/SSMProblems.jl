@@ -4,7 +4,9 @@
 
 - **Breaking:** Standalone `ParticleGibbsModel` sampling no longer builds
   `MCMCChains.Chains`; with that `chain_type` it now returns the raw transitions. Use
-  `chain_type=AbstractMCMC.SamplingOutput` and read each draw's `params` and `stats`.
+  `chain_type=AbstractMCMC.SamplingOutput`: draws contain a `params` vector, a
+  `param_names` vector shared in each chain, and `stats`. Replace MCMCChains access
+  such as `chain[:b]` with a per-draw lookup: `Dict(zip(draw.param_names, draw.params))[:b]`.
   Turing models are unaffected and still support `Chains` when MCMCChains is loaded.
 - **Compatibility:** Kalman initialisation selects full covariance storage; subsequent
   updates and smoothing retain the array representations and scalar types produced by

@@ -117,12 +117,19 @@ the standalone sampler accepts `initial_params`.
 
 ## Read sampling output
 
-With `chain_type=AbstractMCMC.SamplingOutput`, each draw carries `params` and `stats`.
+With `chain_type=AbstractMCMC.SamplingOutput`, standalone draws contain
+`(params=θ, param_names=names, stats=...)`. `params` retains the sampler's parameter
+vector; `param_names` is a `Vector{Symbol}` shared by all draws in each chain. Names
+default to `θ[1]`, `θ[2]`, and so on; override them with `param_names`, supplying one
+name per parameter. Replace MCMCChains access such as `chain[:b]` with a per-draw lookup,
+`draw.params[findfirst(==(:b), draw.param_names)]`, or use
+`Dict(zip(draw.param_names, draw.params))`. Standalone `stats` retains the parameter
+sampler's `log_density` for NUTS or `accepted` for MH. Draws share storage with the
+sampler's retained arrays. Treat shared names and parameter arrays as read-only.
+
 Turing parameters use `VarName` keys and constrained values, for example
-`draw.params[@varname(q)]`. Standalone parameters default to `θ[1]`, `θ[2]`, and so on;
-override them with `param_names`. Standalone `stats` retains the parameter sampler's
-`log_density` for NUTS or `accepted` for MH. Turing draws also retain `logprior`,
-`loglikelihood`, and `logjoint`.
+`draw.params[@varname(q)]`. Turing draws also retain `logprior`, `loglikelihood`, and
+`logjoint`.
 
 ## Resampling and trajectory updates
 
