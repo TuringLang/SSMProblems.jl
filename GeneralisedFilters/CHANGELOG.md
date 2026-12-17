@@ -2,6 +2,10 @@
 
 ## 0.6.0 (unreleased)
 
+- **Breaking:** Standalone `ParticleGibbsModel` sampling no longer builds
+  `MCMCChains.Chains`; with that `chain_type` it now returns the raw transitions. Use
+  `chain_type=AbstractMCMC.SamplingOutput` and read each draw's `params` and `stats`.
+  Turing models are unaffected and still support `Chains` when MCMCChains is loaded.
 - **Compatibility:** Kalman initialisation selects full covariance storage; subsequent
   updates and smoothing retain the array representations and scalar types produced by
   their arithmetic. Mean and covariance are no longer promoted together automatically.

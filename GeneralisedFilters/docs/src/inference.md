@@ -24,7 +24,7 @@ process. Conditional on that process, the signal and observations are linear-Gau
 
 ```julia
 using GeneralisedFilters, StaticArrays, Distributions, Random
-using Turing, AdvancedHMC, AbstractMCMC, MCMCChains, ADTypes, ForwardDiff
+using Turing, AdvancedHMC, AbstractMCMC, ADTypes, ForwardDiff
 
 function build_from_variance(q)
     inner_dyn((; t, x_prev, x_new)) = LinearGaussianDynamics(
@@ -66,7 +66,7 @@ pf = RBPF(BF(100), KF())
 csmc = ConditionalSMC(pf, AncestorSampling())
 sampler = ParticleGibbs(csmc, AdvancedHMC.NUTS(0.8); adtype=AutoForwardDiff())
 chain = AbstractMCMC.sample(rng, inference_model(ys), sampler, 1000;
-    n_adapts=200, progress=false, chain_type=MCMCChains.Chains)
+    n_adapts=200, progress=false, chain_type=AbstractMCMC.SamplingOutput)
 ```
 
 `BF(100)` selects a bootstrap filter with 100 particles. `RBPF` combines it with a Kalman
@@ -114,6 +114,15 @@ coordinates of `parameter_prior` and does not automatically transform constraine
 parameters. Choose suitable unconstrained coordinates and include any required density
 adjustment when expressing a prior in different coordinates. Unlike the Turing adapter,
 the standalone sampler accepts `initial_params`.
+
+## Read sampling output
+
+With `chain_type=AbstractMCMC.SamplingOutput`, each draw carries `params` and `stats`.
+Turing parameters use `VarName` keys and constrained values, for example
+`draw.params[@varname(q)]`. Standalone parameters default to `θ[1]`, `θ[2]`, and so on;
+override them with `param_names`. Standalone `stats` retains the parameter sampler's
+`log_density` for NUTS or `accepted` for MH. Turing draws also retain `logprior`,
+`loglikelihood`, and `logjoint`.
 
 ## Resampling and trajectory updates
 

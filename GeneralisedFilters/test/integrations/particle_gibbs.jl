@@ -6,7 +6,6 @@
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedHMC: NUTS
-    using MCMCChains: MCMCChains
     using StableRNGs
     using Distributions
     using PDMats
@@ -60,11 +59,17 @@
 
     # Chain output via sample
     chain = AbstractMCMC.sample(
-        rng, model, pg, 20; n_adapts=10, progress=false, chain_type=MCMCChains.Chains
+        rng,
+        model,
+        pg,
+        20;
+        n_adapts=10,
+        progress=false,
+        chain_type=AbstractMCMC.SamplingOutput,
     )
-    @test chain isa MCMCChains.Chains
-    @test size(chain, 1) == 20
-    @test length(names(chain, :parameters)) == 1
+    @test chain isa AbstractMCMC.SamplingOutput
+    @test size(chain.samples) == (20, 1)
+    @test keys(chain.samples[1, 1].params) == (Symbol("θ[1]"),)
 
     # Custom parameter names
     chain_named = AbstractMCMC.sample(
@@ -74,10 +79,23 @@
         20;
         n_adapts=10,
         progress=false,
-        chain_type=MCMCChains.Chains,
+        chain_type=AbstractMCMC.SamplingOutput,
         param_names=["b"],
+        discard_initial=3,
+        thinning=2,
     )
-    @test :b in names(chain_named, :parameters)
+    @test keys(chain_named.samples[1, 1].params) == (:b,)
+    @test chain_named.iterations == 4:2:42
+
+    ts = [transition, transition2]
+    bundled = AbstractMCMC.bundle_samples(
+        ts, model, pg, state2, AbstractMCMC.SamplingOutput; param_names=[:b]
+    )
+    @test [draw.params.b for draw in bundled.samples[:, 1]] == [only(t.θ) for t in ts]
+    @test vec(getproperty.(bundled.samples, :stats)) == getproperty.(ts, :stat)
+    @test_throws ErrorException AbstractMCMC.bundle_samples(
+        ts, model, pg, state2, AbstractMCMC.SamplingOutput; param_names=Symbol[]
+    )
 end
 
 ## MH: smoke test #############################################################################
@@ -86,7 +104,6 @@ end
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedMH: RWMH
-    using MCMCChains: MCMCChains
     using StableRNGs
     using Distributions
     using PDMats
@@ -136,11 +153,11 @@ end
 
     # Chain output
     chain = AbstractMCMC.sample(
-        rng, model, pg, 20; progress=false, chain_type=MCMCChains.Chains
+        rng, model, pg, 20; progress=false, chain_type=AbstractMCMC.SamplingOutput
     )
-    @test chain isa MCMCChains.Chains
+    @test chain isa AbstractMCMC.SamplingOutput
     @test size(chain, 1) == 20
-    @test :accepted in names(chain, :internals)
+    @test all(draw -> draw.stats.accepted isa Bool, chain.samples)
 end
 
 ## NUTS: HierarchicalSSM against augmented KF ###################################################
@@ -149,7 +166,6 @@ end
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedHMC: NUTS
-    using MCMCChains: MCMCChains
     using ADTypes: ADTypes
     using StableRNGs
     using Distributions
@@ -205,11 +221,11 @@ end
         N_iter;
         n_adapts=N_adapts,
         progress=false,
-        chain_type=MCMCChains.Chains,
+        chain_type=AbstractMCMC.SamplingOutput,
         param_names=["b_z"],
     )
 
-    post_samples = Array(chain[:b_z])[(N_adapts + 1):end]
+    post_samples = [draw.params.b_z for draw in chain.samples[(N_adapts + 1):end, 1]]
 
     @test mean(post_samples) ≈ kf_mean[1] rtol = 1e-1
     @test std(post_samples) ≈ kf_std[1] rtol = 1e-1
@@ -221,7 +237,6 @@ end
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedHMC: NUTS
-    using MCMCChains: MCMCChains
     using StableRNGs
     using Distributions
     using PDMats
@@ -284,12 +299,12 @@ end
         N_iter;
         n_adapts=N_adapts,
         progress=false,
-        chain_type=MCMCChains.Chains,
+        chain_type=AbstractMCMC.SamplingOutput,
         param_names=["b"],
     )
 
     # Compare posterior statistics (discard warmup)
-    post_samples = Array(chain[Symbol("b")])[(N_adapts + 1):end]
+    post_samples = [draw.params.b for draw in chain.samples[(N_adapts + 1):end, 1]]
 
     @test mean(post_samples) ≈ kf_mean rtol = 0.1
     @test std(post_samples) ≈ kf_std rtol = 0.2

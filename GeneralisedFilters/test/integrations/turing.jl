@@ -6,7 +6,6 @@
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedHMC: NUTS
-    using MCMCChains: MCMCChains
     using Turing
     using StableRNGs
     using Distributions
@@ -54,11 +53,21 @@
     )
 
     chain = AbstractMCMC.sample(
-        rng, m, pg, N_iter; n_adapts=5, progress=false, chain_type=MCMCChains.Chains
+        rng,
+        m,
+        pg,
+        N_iter;
+        n_adapts=5,
+        progress=false,
+        chain_type=AbstractMCMC.SamplingOutput,
     )
 
-    @test chain isa MCMCChains.Chains
-    @test size(chain, 1) == N_iter
+    @test chain isa AbstractMCMC.SamplingOutput
+    @test size(chain.samples) == (N_iter, 1)
+    @test all(draw -> isfinite(draw.params[@varname(b[1])]), chain.samples)
+    @test all(draw -> length(draw.params[@varname(x)]) == T_len + 1, chain.samples)
+    @test all(draw -> isfinite(draw.stats.logjoint), chain.samples)
+    @test all(draw -> haskey(draw.stats, :acceptance_rate), chain.samples)
 end
 
 ## MH: smoke test #############################################################################
@@ -67,7 +76,6 @@ end
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedMH: RWMH
-    using MCMCChains: MCMCChains
     using Turing
     using StableRNGs
     using Distributions
@@ -114,12 +122,12 @@ end
     )
 
     chain = AbstractMCMC.sample(
-        rng, m, pg, N_iter; progress=false, chain_type=MCMCChains.Chains
+        rng, m, pg, N_iter; progress=false, chain_type=AbstractMCMC.SamplingOutput
     )
 
-    @test chain isa MCMCChains.Chains
+    @test chain isa AbstractMCMC.SamplingOutput
     @test size(chain, 1) == N_iter
-    @test :accepted in names(chain, :internals)
+    @test all(draw -> draw.stats.accepted isa Bool, chain.samples)
 end
 
 ## NUTS: regular SSM against augmented KF ######################################################
@@ -128,7 +136,6 @@ end
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedHMC: NUTS
-    using MCMCChains: MCMCChains
     using Turing
     using StableRNGs
     using Distributions
@@ -188,11 +195,18 @@ end
     )
 
     chain = AbstractMCMC.sample(
-        rng, m, pg, N_iter; n_adapts=N_adapts, progress=false, chain_type=MCMCChains.Chains
+        rng,
+        m,
+        pg,
+        N_iter;
+        n_adapts=N_adapts,
+        progress=false,
+        chain_type=AbstractMCMC.SamplingOutput,
     )
 
-    # Find the parameter column (not trajectory)
-    post_samples = Array(chain[Symbol("b[1]")])[(N_adapts + 1):end]
+    post_samples = [
+        draw.params[@varname(b[1])] for draw in chain.samples[(N_adapts + 1):end, 1]
+    ]
 
     @test mean(post_samples) ≈ kf_mean rtol = 0.1
     @test std(post_samples) ≈ kf_std rtol = 0.2
@@ -204,7 +218,6 @@ end
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedHMC: NUTS
-    using MCMCChains: MCMCChains
     using Turing
     using StableRNGs
     using Distributions
@@ -273,10 +286,18 @@ end
     )
 
     chain = AbstractMCMC.sample(
-        rng, m, pg, N_iter; n_adapts=N_adapts, progress=false, chain_type=MCMCChains.Chains
+        rng,
+        m,
+        pg,
+        N_iter;
+        n_adapts=N_adapts,
+        progress=false,
+        chain_type=AbstractMCMC.SamplingOutput,
     )
 
-    post_samples = Array(chain[Symbol("b[1]")])[(N_adapts + 1):end]
+    post_samples = [
+        draw.params[@varname(b[1])] for draw in chain.samples[(N_adapts + 1):end, 1]
+    ]
 
     @test mean(post_samples) ≈ kf_mean[1] rtol = 1e-1
     @test std(post_samples) ≈ kf_std[1] rtol = 1e-1
@@ -288,7 +309,6 @@ end
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedHMC: NUTS
-    using MCMCChains: MCMCChains
     using ADTypes: ADTypes
     using Turing
     using StableRNGs
@@ -346,10 +366,12 @@ end
             N_iter;
             n_adapts=N_adapts,
             progress=false,
-            chain_type=MCMCChains.Chains,
+            chain_type=AbstractMCMC.SamplingOutput,
         )
 
-        post_samples = Array(chain[Symbol("b[1]")])[(N_adapts + 1):end]
+        post_samples = [
+            draw.params[@varname(b[1])] for draw in chain.samples[(N_adapts + 1):end, 1]
+        ]
 
         @test mean(post_samples) ≈ kf_mean[1] rtol = 1e-1
         @test std(post_samples) ≈ kf_std[1] rtol = 1e-1
@@ -363,7 +385,7 @@ end
 @testitem "Joint NUTS: regular SSM with Mooncake" tags = [:mooncake] begin
     using GeneralisedFilters
     using ADTypes: AutoMooncake
-    using MCMCChains: MCMCChains
+    using AbstractMCMC: AbstractMCMC
     using Turing
     using StableRNGs
     using Distributions
@@ -417,10 +439,12 @@ end
         Turing.NUTS(N_adapts, 0.8; adtype=AutoMooncake(; config=nothing)),
         N_iter;
         progress=false,
-        chain_type=MCMCChains.Chains,
+        chain_type=AbstractMCMC.SamplingOutput,
     )
 
-    post_samples = vec(Array(chain[Symbol("b[1]")]))[(N_adapts + 1):end]
+    post_samples = [
+        draw.params[@varname(b[1])] for draw in chain.samples[(N_adapts + 1):end, 1]
+    ]
 
     @test mean(post_samples) ≈ kf_post.mean[1] rtol = 1e-1
     @test std(post_samples) ≈ kf_post.std[1] rtol = 2e-1
@@ -433,7 +457,7 @@ end
 @testitem "Joint NUTS: RB SSM with Mooncake" tags = [:mooncake] begin
     using GeneralisedFilters
     using ADTypes: AutoMooncake
-    using MCMCChains: MCMCChains
+    using AbstractMCMC: AbstractMCMC
     using Turing
     using StableRNGs
     using Distributions
@@ -473,10 +497,12 @@ end
         Turing.NUTS(N_adapts, 0.8; adtype=AutoMooncake(; config=nothing)),
         N_iter;
         progress=false,
-        chain_type=MCMCChains.Chains,
+        chain_type=AbstractMCMC.SamplingOutput,
     )
 
-    post_samples = vec(Array(chain[Symbol("b[1]")]))[(N_adapts + 1):end]
+    post_samples = [
+        draw.params[@varname(b[1])] for draw in chain.samples[(N_adapts + 1):end, 1]
+    ]
 
     @test mean(post_samples) ≈ kf_post.mean[1] rtol = 1e-1
     @test std(post_samples) ≈ kf_post.std[1] rtol = 2e-1
@@ -511,15 +537,16 @@ end
             AdvancedHMC.NUTS(0.8);
             adtype=ad,
         )
-        _, st = AbstractMCMC.step(rng, constrained_rb(ys), pg; n_adapts=2)
+        transition, st = AbstractMCMC.step(rng, constrained_rb(ys), pg; n_adapts=2)
         first_traj = copy(st.trajectory)
         for i in 1:3
-            _, st = AbstractMCMC.step(rng, constrained_rb(ys), pg, st; n_adapts=2)
+            transition, st = AbstractMCMC.step(rng, constrained_rb(ys), pg, st; n_adapts=2)
             @test all(isfinite, AbstractMCMC.getparams(st.param_state))
             @test all(x -> x isa AbstractVector, st.trajectory)
             @test st.param_state.i == i + 1
         end
         @test first_traj != st.trajectory
+        @test transition.params[@varname(q)] > 0
     end
 end
 
