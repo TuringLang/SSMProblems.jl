@@ -24,7 +24,7 @@ process. Conditional on that process, the signal and observations are linear-Gau
 
 ```julia
 using GeneralisedFilters, StaticArrays, Distributions, Random
-using Turing, AdvancedHMC, AbstractMCMC, MCMCChains, ADTypes, ForwardDiff
+using Turing, AdvancedHMC, AbstractMCMC, ADTypes, ForwardDiff
 
 function build_from_variance(q)
     inner_dyn((; t, x_prev, x_new)) = LinearGaussianDynamics(
@@ -66,7 +66,7 @@ pf = RBPF(BF(100), KF())
 csmc = ConditionalSMC(pf, AncestorSampling())
 sampler = ParticleGibbs(csmc, AdvancedHMC.NUTS(0.8); adtype=AutoForwardDiff())
 chain = AbstractMCMC.sample(rng, inference_model(ys), sampler, 1000;
-    n_adapts=200, progress=false, chain_type=MCMCChains.Chains)
+    n_adapts=200, progress=false, chain_type=AbstractMCMC.SamplingOutput)
 ```
 
 `BF(100)` selects a bootstrap filter with 100 particles. `RBPF` combines it with a Kalman
@@ -114,6 +114,22 @@ coordinates of `parameter_prior` and does not automatically transform constraine
 parameters. Choose suitable unconstrained coordinates and include any required density
 adjustment when expressing a prior in different coordinates. Unlike the Turing adapter,
 the standalone sampler accepts `initial_params`.
+
+## Read sampling output
+
+With `chain_type=AbstractMCMC.SamplingOutput`, standalone draws contain
+`(params=θ, param_names=names, stats=...)`. `params` retains the sampler's parameter
+vector; `param_names` is a `Vector{Symbol}` shared by all draws in each chain. Names
+default to `θ[1]`, `θ[2]`, and so on; override them with `param_names`, supplying one
+name per parameter. Replace MCMCChains access such as `chain[:b]` with a per-draw lookup,
+`draw.params[findfirst(==(:b), draw.param_names)]`, or use
+`Dict(zip(draw.param_names, draw.params))`. Standalone `stats` retains the parameter
+sampler's `log_density` for NUTS or `accepted` for MH. Draws share storage with the
+sampler's retained arrays. Treat shared names and parameter arrays as read-only.
+
+Turing parameters use `VarName` keys and constrained values, for example
+`draw.params[@varname(q)]`. Turing draws also retain `logprior`, `loglikelihood`, and
+`logjoint`.
 
 ## Resampling and trajectory updates
 

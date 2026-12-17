@@ -1,7 +1,6 @@
 using GeneralisedFilters
 using AbstractMCMC: AbstractMCMC
 using AdvancedHMC: NUTS
-using MCMCChains: MCMCChains
 using Turing: @model
 using Distributions
 using LinearAlgebra
@@ -55,5 +54,11 @@ pg = ParticleGibbs(
 )
 
 chain = AbstractMCMC.sample(
-    rng, m, pg, N_iter; n_adapts=N_adapts, progress=false, chain_type=MCMCChains.Chains
+    rng,
+    m,
+    pg,
+    N_iter;
+    n_adapts=N_adapts,
+    progress=false,
+    chain_type=AbstractMCMC.SamplingOutput,
 )

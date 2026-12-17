@@ -1,7 +1,7 @@
 """The APF wrapper must preserve the square-root conditional target in Turing."""
 @testitem "Turing APF square-root RBPG with both AD modes" begin
     using GeneralisedFilters, StaticArrays, StableRNGs, ADTypes
-    using ForwardDiff, Mooncake, Turing, MCMCChains
+    using ForwardDiff, Mooncake, Turing
     using AbstractMCMC: AbstractMCMC
     using AdvancedHMC: NUTS
 
@@ -42,9 +42,9 @@
             8;
             n_adapts=4,
             progress=false,
-            chain_type=MCMCChains.Chains,
+            chain_type=AbstractMCMC.SamplingOutput,
         )
         @test size(chain, 1) == 8
-        @test all(isfinite, Array(chain[:θ]))
+        @test all(draw -> isfinite(draw.params[@varname(θ)]), chain.samples)
     end
 end

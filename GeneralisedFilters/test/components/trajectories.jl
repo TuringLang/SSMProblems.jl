@@ -17,8 +17,8 @@
         @test collect(LinearIndices(r)) == collect(0:length(r.xs))
         @test first(LinearIndices(r)) == 0
         @test collect(r) == expected
-        @test collect([r[i] for i in eachindex(r)]) == expected
-        @test collect([r[i] for i in CartesianIndices(r)]) == expected
+        @test [r[i] for i in collect(eachindex(r))] == expected
+        @test [r[i] for i in collect(CartesianIndices(r))] == expected
         @test collect(map(identity, r)) == expected
         @test map(identity, r) isa ReferenceTrajectory
         @test axes(map(identity, r)) == axes(r)

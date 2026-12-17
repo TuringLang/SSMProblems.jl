@@ -1,4 +1,4 @@
-using GeneralisedFilters, AbstractMCMC, AdvancedHMC, ADTypes, MCMCChains
+using GeneralisedFilters, AbstractMCMC, AdvancedHMC, ADTypes
 using Turing: @model
 using Distributions, LinearAlgebra, Random, StaticArrays, ForwardDiff, Mooncake
 
@@ -35,7 +35,7 @@ function run_rb_example(; backend=AutoForwardDiff(), iterations=1000, adaptation
         iterations;
         n_adapts=adaptation,
         progress=false,
-        chain_type=MCMCChains.Chains,
+        chain_type=AbstractMCMC.SamplingOutput,
     )
 end
 

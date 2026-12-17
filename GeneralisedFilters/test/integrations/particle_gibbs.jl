@@ -6,7 +6,6 @@
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedHMC: NUTS
-    using MCMCChains: MCMCChains
     using StableRNGs
     using Distributions
     using PDMats
@@ -60,11 +59,18 @@
 
     # Chain output via sample
     chain = AbstractMCMC.sample(
-        rng, model, pg, 20; n_adapts=10, progress=false, chain_type=MCMCChains.Chains
+        rng,
+        model,
+        pg,
+        20;
+        n_adapts=10,
+        progress=false,
+        chain_type=AbstractMCMC.SamplingOutput,
     )
-    @test chain isa MCMCChains.Chains
-    @test size(chain, 1) == 20
-    @test length(names(chain, :parameters)) == 1
+    @test chain isa AbstractMCMC.SamplingOutput
+    @test size(chain.samples) == (20, 1)
+    @test keys(chain.samples[1, 1]) == (:params, :param_names, :stats)
+    @test chain.samples[1, 1].param_names == [Symbol("θ[1]")]
 
     # Custom parameter names
     chain_named = AbstractMCMC.sample(
@@ -74,10 +80,36 @@
         20;
         n_adapts=10,
         progress=false,
-        chain_type=MCMCChains.Chains,
+        chain_type=AbstractMCMC.SamplingOutput,
         param_names=["b"],
+        discard_initial=3,
+        thinning=2,
     )
-    @test :b in names(chain_named, :parameters)
+    @test chain_named.samples[1, 1].param_names == [:b]
+    @test chain_named.iterations == 4:2:42
+
+    ts = [
+        GeneralisedFilters.ParticleGibbsTransition([1.0, 2.0], transition.stat),
+        GeneralisedFilters.ParticleGibbsTransition([3.0, 4.0], transition2.stat),
+    ]
+    bundled = AbstractMCMC.bundle_samples(
+        ts, model, pg, state2, AbstractMCMC.SamplingOutput; param_names=(:b, :a)
+    )
+    @test all(draw.params === t.θ for (draw, t) in zip(bundled.samples, ts))
+    @test bundled.samples[1, 1].param_names isa Vector{Symbol}
+    @test bundled.samples[1, 1].param_names == [:b, :a]
+    @test bundled.samples[1, 1].param_names === bundled.samples[2, 1].param_names
+    @test vec(getproperty.(bundled.samples, :stats)) == getproperty.(ts, :stat)
+    matrix_names = AbstractMCMC.bundle_samples(
+        ts, model, pg, state2, AbstractMCMC.SamplingOutput; param_names=["b" "a"]
+    )
+    @test matrix_names.samples[1, 1].param_names == [:b, :a]
+    @test_throws ArgumentError("expected 2 parameter names, got 0") AbstractMCMC.bundle_samples(
+        ts, model, pg, state2, AbstractMCMC.SamplingOutput; param_names=Symbol[]
+    )
+    @test_throws ArgumentError AbstractMCMC.bundle_samples(
+        [ts; transition], model, pg, state2, AbstractMCMC.SamplingOutput
+    )
 end
 
 ## MH: smoke test #############################################################################
@@ -86,7 +118,6 @@ end
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedMH: RWMH
-    using MCMCChains: MCMCChains
     using StableRNGs
     using Distributions
     using PDMats
@@ -136,11 +167,11 @@ end
 
     # Chain output
     chain = AbstractMCMC.sample(
-        rng, model, pg, 20; progress=false, chain_type=MCMCChains.Chains
+        rng, model, pg, 20; progress=false, chain_type=AbstractMCMC.SamplingOutput
     )
-    @test chain isa MCMCChains.Chains
+    @test chain isa AbstractMCMC.SamplingOutput
     @test size(chain, 1) == 20
-    @test :accepted in names(chain, :internals)
+    @test all(draw -> draw.stats.accepted isa Bool, chain.samples)
 end
 
 ## NUTS: HierarchicalSSM against augmented KF ###################################################
@@ -149,7 +180,6 @@ end
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedHMC: NUTS
-    using MCMCChains: MCMCChains
     using ADTypes: ADTypes
     using StableRNGs
     using Distributions
@@ -205,11 +235,11 @@ end
         N_iter;
         n_adapts=N_adapts,
         progress=false,
-        chain_type=MCMCChains.Chains,
+        chain_type=AbstractMCMC.SamplingOutput,
         param_names=["b_z"],
     )
 
-    post_samples = Array(chain[:b_z])[(N_adapts + 1):end]
+    post_samples = [draw.params[1] for draw in chain.samples[(N_adapts + 1):end, 1]]
 
     @test mean(post_samples) ≈ kf_mean[1] rtol = 1e-1
     @test std(post_samples) ≈ kf_std[1] rtol = 1e-1
@@ -221,7 +251,6 @@ end
     using GeneralisedFilters
     using AbstractMCMC: AbstractMCMC
     using AdvancedHMC: NUTS
-    using MCMCChains: MCMCChains
     using StableRNGs
     using Distributions
     using PDMats
@@ -284,12 +313,12 @@ end
         N_iter;
         n_adapts=N_adapts,
         progress=false,
-        chain_type=MCMCChains.Chains,
+        chain_type=AbstractMCMC.SamplingOutput,
         param_names=["b"],
     )
 
     # Compare posterior statistics (discard warmup)
-    post_samples = Array(chain[Symbol("b")])[(N_adapts + 1):end]
+    post_samples = [draw.params[1] for draw in chain.samples[(N_adapts + 1):end, 1]]
 
     @test mean(post_samples) ≈ kf_mean rtol = 0.1
     @test std(post_samples) ≈ kf_std rtol = 0.2
